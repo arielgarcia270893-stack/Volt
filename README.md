@@ -29,4 +29,14 @@ Veja [PILOTO.md](PILOTO.md) para os detalhes e o roteiro de validação antes do
 
 ## Configuração privada
 
-O identificador da hospedagem em `web/.openai/hosting.json` é um marcador. Configure o projeto no ambiente de implantação. Defina `VOLT_ORIGIN` com a origem HTTPS exata da aplicação, sem barra final, e mantenha `VOLT_DRIVER_EMAIL`, `VOLT_PILOT_EMAILS` e `VOLT_VAULT_V1` exclusivamente no servidor. Mantenha `VOLT_LIVE_PAYMENTS` desativado no piloto.
+O identificador da hospedagem em `web/.openai/hosting.json` é um marcador. Configure o projeto no ambiente de implantação. Defina `VOLT_ORIGIN` com a origem HTTPS exata da aplicação, sem barra final, e mantenha `VOLT_DRIVER_EMAIL`, `VOLT_PILOT_EMAILS`, `VOLT_VAULT_V1` e `VOLT_ASAAS_WEBHOOK_TOKEN` exclusivamente no servidor. Mantenha `VOLT_LIVE_PAYMENTS` desativado no piloto.
+
+## Avisos do Asaas (webhook)
+
+O endereço `/api/asaas/webhook` recebe os avisos de cobrança do Asaas e atualiza o Financeiro e a reserva sem depender do painel aberto.
+
+1. Gere um token aleatório com pelo menos 32 caracteres, por exemplo com `openssl rand -hex 32`, e salve-o como segredo `VOLT_ASAAS_WEBHOOK_TOKEN` na hospedagem.
+2. No Asaas, cadastre um webhook com a URL `https://<origem>/api/asaas/webhook`, o mesmo token como token de autenticação e os eventos de cobrança.
+3. Esse endereço precisa aceitar chamadas do Asaas sem login. Confira na hospedagem se a proteção de acesso do site privado libera esse caminho.
+
+O aviso serve só como gatilho: a cobrança é sempre consultada de novo no Asaas com a chave do motorista antes de qualquer mudança. Avisos repetidos ou de outras cobranças não alteram nada. Sem o token configurado, o endereço responde 503 e o painel continua funcionando como antes.

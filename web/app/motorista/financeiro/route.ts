@@ -1,7 +1,7 @@
 import {env} from "cloudflare:workers";
 import {authorizeDriver} from "../../../lib/volt-access";
 import {unseal} from "../../../lib/volt-vault";
-import {gateway,validCPF,paid,reconcile,Notice,Refused,type Charge} from "../../../lib/finance";
+import {gateway,validCPF,paid,reconcile,settle,Notice,Refused,type Charge} from "../../../lib/finance";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"};
 const json=(obj:unknown,status=200)=>Response.json(obj,{headers,status});
@@ -81,18 +81,7 @@ async function handle(req:Request){
  }
  }
  }
- const out=reconcile(c,p);
- const index=bookings.findIndex((b:any)=>b.liveId===c.id||b.id===c.booking);
- const path="$.bookings["+index+"]";
- const updates=[db.prepare("UPDATE volt_charges SET state=?,remote=?,url=?,updated=? WHERE id=? AND owner=? AND updated=? AND state=?").bind(out.state,out.remote,out.url,Date.now(),c.id,owner,c.updated,c.state)];
- if(index>=0&&(paid(out.state)||["REFUNDED","DELETED"].includes(out.state))){
- const condition=paid(out.state)?" AND json_extract(payload,?)='quoted'":"";
- const args=[paid(out.state)?"confirmed":"cancelled",owner,path+".liveId",c.id,c.id,out.state];
- if(condition)args.push(path+".status");
- updates.push(db.prepare("UPDATE demo_state SET payload=json_set(payload,'"+path+".status',?), revision=revision+1 WHERE user_id=? AND json_extract(payload,?)=? AND EXISTS(SELECT 1 FROM volt_charges WHERE id=? AND state=?)"+condition).bind(...args));
- }
- const saved=await db.batch(updates);
- if(!saved[0].meta.changes)throw new Notice("Atualize para ver o resultado mais recente.");
+ if(!await settle(db,owner,c,p,bookings))throw new Notice("Atualize para ver o resultado mais recente.");
  return json({ok:true});
  }catch(e){return json({error:e instanceof Notice?e.message:"Não foi possível confirmar a operação. Consulte o Asaas e atualize antes de repetir."},409)}
 }

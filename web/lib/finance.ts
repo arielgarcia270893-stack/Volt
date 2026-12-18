@@ -1,5 +1,7 @@
 export class Notice extends Error {}
 export class Refused extends Notice {}
+// Persistent mismatch between Volt and Asaas: retrying will not fix it.
+export class Divergent extends Notice {}
 export type Charge={id:string,booking:string,passenger:string,ride:string,cents:number,method:string,state:string,remote:string|null,url:string|null,updated:number,created:number};
 export function gateway(token:string){
  return async(path:string,method="GET",body?:unknown)=>{
@@ -22,10 +24,26 @@ export function validCPF(value:string){
 }
 export const paid=(s:string)=>["CONFIRMED","RECEIVED"].includes(s);
 export function reconcile(c:Charge,p:any){
- if(!/^pay_[a-zA-Z0-9_-]+$/.test(p?.id)||p.externalReference!==c.id||(c.remote&&p.id!==c.remote)||Math.round(p.value*100)!==c.cents||p.billingType!==c.method||typeof p.status!=="string")throw new Notice("Dados divergentes. Confira a cobrança diretamente no Asaas.");
+ if(!/^pay_[a-zA-Z0-9_-]+$/.test(p?.id)||p.externalReference!==c.id||(c.remote&&p.id!==c.remote)||Math.round(p.value*100)!==c.cents||p.billingType!==c.method||typeof p.status!=="string")throw new Divergent("Dados divergentes. Confira a cobrança diretamente no Asaas.");
  let state=p.deleted?"DELETED":p.status;
  if(c.state==="REFUND_SENT"&&paid(state))state="REFUND_SENT";
  if(c.state==="DELETE_SENT"&&["PENDING","OVERDUE"].includes(state))state="DELETE_SENT";
  const url=typeof p.invoiceUrl==="string"&&/^https:\/\/(www\.)?asaas\.com\/i\/[a-zA-Z0-9_-]+$/.test(p.invoiceUrl)?p.invoiceUrl:null;
  return {remote:p.id,state,url:state==="PENDING"?url:null};
+}
+// Store the reconciled Asaas state and move the booking forward in the same
+// batch. Optimistic: returns false when the charge changed in the meantime.
+export async function settle(db:D1Database,owner:string,c:Charge,p:any,bookings:any[]){
+ const out=reconcile(c,p);
+ const index=bookings.findIndex((b:any)=>b.liveId===c.id||b.id===c.booking);
+ const path="$.bookings["+index+"]";
+ const updates=[db.prepare("UPDATE volt_charges SET state=?,remote=?,url=?,updated=? WHERE id=? AND owner=? AND updated=? AND state=?").bind(out.state,out.remote,out.url,Date.now(),c.id,owner,c.updated,c.state)];
+ if(index>=0&&(paid(out.state)||["REFUNDED","DELETED"].includes(out.state))){
+  const condition=paid(out.state)?" AND json_extract(payload,?)='quoted'":"";
+  const args=[paid(out.state)?"confirmed":"cancelled",owner,path+".liveId",c.id,c.id,out.state];
+  if(condition)args.push(path+".status");
+  updates.push(db.prepare("UPDATE demo_state SET payload=json_set(payload,'"+path+".status',?), revision=revision+1 WHERE user_id=? AND json_extract(payload,?)=? AND EXISTS(SELECT 1 FROM volt_charges WHERE id=? AND state=?)"+condition).bind(...args));
+ }
+ const saved=await db.batch(updates);
+ return !!saved[0].meta.changes;
 }
