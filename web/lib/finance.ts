@@ -1,0 +1,31 @@
+export class Notice extends Error {}
+export class Refused extends Notice {}
+export type Charge={id:string,booking:string,passenger:string,ride:string,cents:number,method:string,state:string,remote:string|null,url:string|null,updated:number,created:number};
+export function gateway(token:string){
+ return async(path:string,method="GET",body?:unknown)=>{
+  const r=await fetch("https://api.asaas.com/v3/"+path,{method,redirect:"manual",signal:AbortSignal.timeout(12000),headers:{access_token:token,"User-Agent":"VoltExecutivo/1.0","Content-Type":"application/json",Accept:"application/json","Cache-Control":"no-store"},body:body===undefined?undefined:JSON.stringify(body)});
+  if(!r.ok){
+   if(r.status===401||r.status===403)throw new Refused("Acesso recusado pelo Asaas. Confira as permissões da chave e da conta.");
+   if(r.status===400)throw new Refused("O Asaas recusou a operação. Confira CPF, modalidade, valor e saldo disponível para estorno.");
+   throw new Notice("Resposta inconclusiva do Asaas ("+r.status+"). Atualize a cobrança antes de tentar outra operação.");
+  }
+  return r.json() as Promise<any>;
+ };
+}
+export function validCPF(value:string){
+ if(!/^\d{11}$/.test(value)||/^(\d)\1+$/.test(value))return false;
+ for(const n of [9,10]){
+  const sum=[...value.slice(0,n)].reduce((a,x,i)=>a+Number(x)*(n+1-i),0);
+  if((sum*10%11)%10!==Number(value[n]))return false;
+ }
+ return true;
+}
+export const paid=(s:string)=>["CONFIRMED","RECEIVED"].includes(s);
+export function reconcile(c:Charge,p:any){
+ if(!/^pay_[a-zA-Z0-9_-]+$/.test(p?.id)||p.externalReference!==c.id||(c.remote&&p.id!==c.remote)||Math.round(p.value*100)!==c.cents||p.billingType!==c.method||typeof p.status!=="string")throw new Notice("Dados divergentes. Confira a cobrança diretamente no Asaas.");
+ let state=p.deleted?"DELETED":p.status;
+ if(c.state==="REFUND_SENT"&&paid(state))state="REFUND_SENT";
+ if(c.state==="DELETE_SENT"&&["PENDING","OVERDUE"].includes(state))state="DELETE_SENT";
+ const url=typeof p.invoiceUrl==="string"&&/^https:\/\/(www\.)?asaas\.com\/i\/[a-zA-Z0-9_-]+$/.test(p.invoiceUrl)?p.invoiceUrl:null;
+ return {remote:p.id,state,url:state==="PENDING"?url:null};
+}

@@ -1,0 +1,20 @@
+{
+  "name": "volt-mobile",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --check www/app.js",
+    "sync": "cap sync"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1"
+  },
+  "private": true
+}
