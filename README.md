@@ -40,3 +40,14 @@ O endereço `/api/asaas/webhook` recebe os avisos de cobrança do Asaas e atuali
 3. Esse endereço precisa aceitar chamadas do Asaas sem login. Confira na hospedagem se a proteção de acesso do site privado libera esse caminho.
 
 O aviso serve só como gatilho: a cobrança é sempre consultada de novo no Asaas com a chave do motorista antes de qualquer mudança. Avisos repetidos ou de outras cobranças não alteram nada. Sem o token configurado, o endereço responde 503 e o painel continua funcionando como antes.
+
+## Ambiente de testes do Asaas (sandbox)
+
+Para testar cobranças, pagamentos e estornos sem dinheiro real, defina `VOLT_ASAAS_ENV=sandbox` na hospedagem e conecte em `/motorista/asaas` uma chave de API do sandbox do Asaas (começa com `$aact_hmlg_`).
+
+- Nesse modo, a Volt usa somente `api-sandbox.asaas.com`, e o painel e o Financeiro mostram o aviso de ambiente de testes.
+- A emissão de cobranças de teste fica liberada mesmo com `VOLT_LIVE_PAYMENTS` desligado.
+- Chaves de produção (`$aact_prod_`) são recusadas no modo de testes, e chaves de teste são recusadas em produção.
+- As cobranças ficam marcadas com o ambiente. Ao voltar para produção (removendo `VOLT_ASAAS_ENV`), o histórico de testes deixa de aparecer e não é alterado por avisos de produção.
+- Cadastre o webhook também no sandbox, com o mesmo endereço `/api/asaas/webhook`.
+- Aplique a migração `drizzle/0005_*.sql` no D1 antes de publicar esta versão.

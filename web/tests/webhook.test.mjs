@@ -25,8 +25,8 @@ function setup(){
   return Response.json(s.payment)
  }
  const env={DB,VOLT_VAULT_V1:'test',VOLT_LIVE_PAYMENTS:'enabled',VOLT_ASAAS_WEBHOOK_TOKEN:TOKEN}
- const finance=load('app/motorista/financeiro/route.ts',['env','authorizeDriver','unseal','fetch'])(env,async()=>({ok:true,userId:'one'}),async()=>'mock',fetchMock).handle
- const hook=load('app/api/asaas/webhook/route.ts',['env','unseal','fetch'])(env,async()=>'mock',fetchMock).POST
+ const finance=load('app/motorista/financeiro/route.ts',['env','authorizeDriver','unseal','fetch'])(env,async()=>({ok:true,userId:'one'}),async()=>'$aact_prod_'+'x'.repeat(30),fetchMock).handle
+ const hook=load('app/api/asaas/webhook/route.ts',['env','unseal','fetch'])(env,async()=>'$aact_prod_'+'x'.repeat(30),fetchMock).POST
  s.env=env
  s.panel=async(action,fields={})=>(await finance(new Request('https://volt.invalid',{method:'POST',headers:{'x-volt':'finance','Content-Type':'application/json'},body:JSON.stringify({action,...fields})}))).json()
  s.send=async(event,payment,token=TOKEN)=>{

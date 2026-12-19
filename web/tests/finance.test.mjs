@@ -22,7 +22,7 @@ for(const cancel of [true,false])for(const method of ['PIX','CREDIT_CARD'])test(
  }
  const src=readFileSync('app/motorista/financeiro/route.ts','utf8').replace(/^import .*$/gm,'').replaceAll('export ','')
  const lib=readFileSync('lib/finance.ts','utf8').replaceAll('export ','')
- const handle=Function('env','authorizeDriver','unseal','fetch',stripTypeScriptTypes(lib+'\n'+src)+';return handle')({DB,VOLT_VAULT_V1:'test',VOLT_LIVE_PAYMENTS:'enabled'},async()=>({ok:true,userId:'one'}),async()=>'mock',fetchMock)
+ const handle=Function('env','authorizeDriver','unseal','fetch',stripTypeScriptTypes(lib+'\n'+src)+';return handle')({DB,VOLT_VAULT_V1:'test',VOLT_LIVE_PAYMENTS:'enabled'},async()=>({ok:true,userId:'one'}),async()=>'$aact_prod_'+'x'.repeat(30),fetchMock)
  const call=async(action,fields={})=>(await handle(new Request('https://volt.invalid',{method:'POST',headers:{'x-volt':'finance','Content-Type':'application/json'},body:JSON.stringify({action,...fields})}))).json()
  const issue={id:b.id,method,cpf:'52998224725',revision:1,cents:9050}
  assert.ok((await call('issue',{...issue,cents:1})).error)

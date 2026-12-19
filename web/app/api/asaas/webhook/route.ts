@@ -1,6 +1,6 @@
 import {env} from "cloudflare:workers";
 import {unseal} from "../../../../lib/volt-vault";
-import {gateway,reconcile,settle,Divergent,Refused,type Charge} from "../../../../lib/finance";
+import {gateway,asaasMode,reconcile,settle,Divergent,Refused,type Charge} from "../../../../lib/finance";
 export const dynamic="force-dynamic";
 
 // Asaas webhook (server to server). The event body is only a hint: the charge is
@@ -36,11 +36,13 @@ export async function POST(req:Request){
    const c=await db.prepare("SELECT * FROM volt_charges WHERE id=?").bind(ref).first<Charge&{owner:string}>();
    if(!c)return ignored("unknown");
    if(c.remote&&c.remote!==remote)return ignored("mismatch");
+   // Test and production histories stay apart.
+   if((c.mode||"production")!==asaasMode(env))return ignored("mode");
    // The panel is still issuing this charge: let it finish first.
    if(!c.remote&&c.state==="CREATING"&&Date.now()-c.created<20000)return reply({retry:true},503);
    const vault=await db.prepare("SELECT sealed FROM volt_vault WHERE owner=?").bind(c.owner).first<{sealed:string}>();
    if(!vault)return ignored("disconnected");
-   const api=gateway(await unseal(vault.sealed,c.owner,env.VOLT_VAULT_V1));
+   const api=gateway(await unseal(vault.sealed,c.owner,env.VOLT_VAULT_V1),asaasMode(env));
    const p=await api("payments/"+(c.remote||remote));
    const out=reconcile(c,p);
    if(out.state===c.state&&out.remote===c.remote&&out.url===c.url)return reply({ok:true,unchanged:true});

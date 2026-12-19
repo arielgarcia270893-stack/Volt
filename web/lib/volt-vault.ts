@@ -12,9 +12,10 @@ export async function unseal(value:string,owner:string,secret:string){
   const bytes=Uint8Array.from(atob(value),x=>x.charCodeAt(0));
   return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData:utf.encode(owner)},await key(secret),bytes.slice(12)));
 }
-export async function verifyAccount(token:string){
-  if(!/^\$aact_prod_[!-~]{20,500}$/.test(token))return "format";
-  const res=await fetch("https://api.asaas.com/v3/myAccount/status/",{
+// Same rule as lib/finance.ts: the key prefix must match the configured mode.
+export async function verifyAccount(token:string,mode:"production"|"sandbox"="production"){
+  if(!(mode==="sandbox"?/^\$aact_hmlg_[!-~]{20,500}$/:/^\$aact_prod_[!-~]{20,500}$/).test(token))return "format";
+  const res=await fetch((mode==="sandbox"?"https://api-sandbox.asaas.com":"https://api.asaas.com")+"/v3/myAccount/status/",{
     method:"GET",redirect:"manual",signal:AbortSignal.timeout(10000),
     headers:{access_token:token,"User-Agent":"VoltExecutivo/1.0",Accept:"application/json","Cache-Control":"no-store"}
   });

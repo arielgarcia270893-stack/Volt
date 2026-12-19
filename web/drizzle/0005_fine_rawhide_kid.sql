@@ -1,0 +1,1 @@
+ALTER TABLE `volt_charges` ADD `mode` text DEFAULT 'production' NOT NULL;

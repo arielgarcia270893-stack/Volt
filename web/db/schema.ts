@@ -27,7 +27,8 @@ export const charges = sqliteTable("volt_charges",{
  id:text("id").primaryKey(),owner:text("owner").notNull(),booking:text("booking").notNull(),
  passenger:text("passenger").notNull(),ride:text("ride").notNull(),cents:integer("cents").notNull(),
  method:text("method").notNull(),state:text("state").notNull(),remote:text("remote").unique(),
- url:text("url"),updated:integer("updated").notNull(),created:integer("created").notNull()
+ url:text("url"),updated:integer("updated").notNull(),created:integer("created").notNull(),
+ mode:text("mode").notNull().default("production")
 });
 
 export const voltPush = sqliteTable("volt_push",{

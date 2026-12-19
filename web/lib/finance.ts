@@ -2,10 +2,18 @@ export class Notice extends Error {}
 export class Refused extends Notice {}
 // Persistent mismatch between Volt and Asaas: retrying will not fix it.
 export class Divergent extends Notice {}
-export type Charge={id:string,booking:string,passenger:string,ride:string,cents:number,method:string,state:string,remote:string|null,url:string|null,updated:number,created:number};
-export function gateway(token:string){
+export type Charge={mode?:string,id:string,booking:string,passenger:string,ride:string,cents:number,method:string,state:string,remote:string|null,url:string|null,updated:number,created:number};
+export type Mode="production"|"sandbox";
+// Test mode only with an explicit server setting; anything else is production.
+export const asaasMode=(env:{VOLT_ASAAS_ENV?:string}):Mode=>env.VOLT_ASAAS_ENV==="sandbox"?"sandbox":"production";
+// The key itself says where it belongs, so a test key never reaches production
+// and a production key is never accepted while testing.
+export const keyMode=(token:string):Mode|null=>/^\$aact_prod_[!-~]{20,500}$/.test(token)?"production":/^\$aact_hmlg_[!-~]{20,500}$/.test(token)?"sandbox":null;
+export const asaasBase=(mode:Mode)=>mode==="sandbox"?"https://api-sandbox.asaas.com/v3/":"https://api.asaas.com/v3/";
+export function gateway(token:string,mode:Mode="production"){
+ if(keyMode(token)!==mode)throw new Refused("A chave salva não corresponde ao ambiente configurado. Conecte novamente o Asaas.");
  return async(path:string,method="GET",body?:unknown)=>{
-  const r=await fetch("https://api.asaas.com/v3/"+path,{method,redirect:"manual",signal:AbortSignal.timeout(12000),headers:{access_token:token,"User-Agent":"VoltExecutivo/1.0","Content-Type":"application/json",Accept:"application/json","Cache-Control":"no-store"},body:body===undefined?undefined:JSON.stringify(body)});
+  const r=await fetch(asaasBase(mode)+path,{method,redirect:"manual",signal:AbortSignal.timeout(12000),headers:{access_token:token,"User-Agent":"VoltExecutivo/1.0","Content-Type":"application/json",Accept:"application/json","Cache-Control":"no-store"},body:body===undefined?undefined:JSON.stringify(body)});
   if(!r.ok){
    if(r.status===401||r.status===403)throw new Refused("Acesso recusado pelo Asaas. Confira as permissões da chave e da conta.");
    if(r.status===400)throw new Refused("O Asaas recusou a operação. Confira CPF, modalidade, valor e saldo disponível para estorno.");
@@ -28,7 +36,7 @@ export function reconcile(c:Charge,p:any){
  let state=p.deleted?"DELETED":p.status;
  if(c.state==="REFUND_SENT"&&paid(state))state="REFUND_SENT";
  if(c.state==="DELETE_SENT"&&["PENDING","OVERDUE"].includes(state))state="DELETE_SENT";
- const url=typeof p.invoiceUrl==="string"&&/^https:\/\/(www\.)?asaas\.com\/i\/[a-zA-Z0-9_-]+$/.test(p.invoiceUrl)?p.invoiceUrl:null;
+ const url=typeof p.invoiceUrl==="string"&&/^https:\/\/(www\.|sandbox\.)?asaas\.com\/i\/[a-zA-Z0-9_-]+$/.test(p.invoiceUrl)?p.invoiceUrl:null;
  return {remote:p.id,state,url:state==="PENDING"?url:null};
 }
 // Store the reconciled Asaas state and move the booking forward in the same

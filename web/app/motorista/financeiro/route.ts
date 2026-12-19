@@ -1,31 +1,31 @@
 import {env} from "cloudflare:workers";
 import {authorizeDriver} from "../../../lib/volt-access";
 import {unseal} from "../../../lib/volt-vault";
-import {gateway,validCPF,paid,reconcile,settle,Notice,Refused,type Charge} from "../../../lib/finance";
+import {gateway,asaasMode,validCPF,paid,reconcile,settle,Notice,Refused,type Charge} from "../../../lib/finance";
 export const dynamic="force-dynamic";
 const headers={"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"};
 const json=(obj:unknown,status=200)=>Response.json(obj,{headers,status});
 async function handle(req:Request){
  const auth=await authorizeDriver(req,env);
  if(!auth.ok)return json({error:"Entre com a conta do motorista."},auth.status);
- const db=env.DB,owner=auth.userId;
+ const db=env.DB,owner=auth.userId,mode=asaasMode(env),open=env.VOLT_LIVE_PAYMENTS==="enabled"||mode==="sandbox";
  if(!db||!env.VOLT_VAULT_V1)return json({error:"Conexão indisponível."},503);
- if(req.method==="GET")return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financeiro · Volt Executivo</title><link rel="stylesheet" href="/style.css?v=12"><body><main class="finance"><a class="text-btn" href="/motorista">‹ Painel do motorista</a><p class="eyebrow">Volt Executivo · Asaas</p><h1>Financeiro</h1><p id="msg" role="status">Carregando reservas…</p><div id="ledger"></div><a href="/motorista/asaas" class="text-btn">Gerenciar conexão</a></main><script src="/finance.js?v=14"></script></body></html>`,{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+ if(req.method==="GET")return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Financeiro · Volt Executivo</title><link rel="stylesheet" href="/style.css?v=12"><body><main class="finance"><a class="text-btn" href="/motorista">‹ Painel do motorista</a><p class="eyebrow">Volt Executivo · Asaas</p><h1>Financeiro</h1><p id="msg" role="status">Carregando reservas…</p><div id="ledger"></div><a href="/motorista/asaas" class="text-btn">Gerenciar conexão</a></main><script src="/finance.js?v=15"></script></body></html>`,{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
  if(req.headers.get("x-volt")!=="finance"||req.headers.get("sec-fetch-site")==="cross-site"||!req.headers.get("content-type")?.startsWith("application/json"))return json({error:"Abra o painel novamente."},403);
  try{
  const body=await req.json() as any;
  const {action,id}=body;
- if(action==="issue"&&env.VOLT_LIVE_PAYMENTS!=="enabled")return json({error:"Novas cobranças bloqueadas durante os testes."},403);
+ if(action==="issue"&&!open)return json({error:"Novas cobranças bloqueadas durante os testes."},403);
  const state=await db.prepare("SELECT revision,payload FROM demo_state WHERE user_id=?").bind(owner).first<{revision:number,payload:string}>();
  const bookings=JSON.parse(state?.payload||'{"bookings":[]}').bookings;
  const available=bookings.filter((b:any)=>b.status==="quoted"&&!b.paid&&!b.liveId&&b.price>0&&Date.parse(b.date+"T"+b.time+"-03:00")>Date.now());
  if(action==="list"){
- const rows=await db.prepare("SELECT * FROM volt_charges WHERE owner=? ORDER BY created DESC").bind(owner).all<Charge>();
- return json({rows:rows.results.map(({id,booking,passenger,ride,cents,method,state,url,updated})=>({id,booking,passenger,ride,cents,method,state,url,updated})),quotes:(env.VOLT_LIVE_PAYMENTS==="enabled"?available:[]).map((b:any)=>({id:b.id,name:b.name,date:b.date,time:b.time,cents:Math.round(b.price*100)})),revision:state?.revision});
+ const rows=await db.prepare("SELECT * FROM volt_charges WHERE owner=? AND mode=? ORDER BY created DESC").bind(owner,mode).all<Charge>();
+ return json({rows:rows.results.map(({id,booking,passenger,ride,cents,method,state,url,updated})=>({id,booking,passenger,ride,cents,method,state,url,updated})),quotes:(open?available:[]).map((b:any)=>({id:b.id,name:b.name,date:b.date,time:b.time,cents:Math.round(b.price*100)})),revision:state?.revision,mode});
  }
  const vault=await db.prepare("SELECT sealed FROM volt_vault WHERE owner=?").bind(owner).first<{sealed:string}>();
  if(!vault)throw new Notice("Conecte o Asaas primeiro.");
- const api=gateway(await unseal(vault.sealed,owner,env.VOLT_VAULT_V1));
+ const api=gateway(await unseal(vault.sealed,owner,env.VOLT_VAULT_V1),mode);
  const now=Date.now();
  let c:Charge,p:any;
  if(action==="issue"){
@@ -35,7 +35,7 @@ async function handle(req:Request){
  const ref="volt-"+crypto.randomUUID(),path="$.bookings["+bookings.indexOf(b)+"]";
  c={id:ref,booking:id,passenger:b.name,ride:b.date+" "+b.time,cents:body.cents,method,state:"CREATING",remote:null,url:null,updated:now,created:now};
  const lock=await db.batch([
- db.prepare("INSERT INTO volt_charges(id,owner,booking,passenger,ride,cents,method,state,updated,created) SELECT ?,?,?,?,?,?,?,?,?,? FROM demo_state WHERE user_id=? AND revision=?").bind(ref,owner,id,b.name,c.ride,c.cents,method,c.state,now,now,owner,state.revision),
+ db.prepare("INSERT INTO volt_charges(id,owner,booking,passenger,ride,cents,method,state,updated,created,mode) SELECT ?,?,?,?,?,?,?,?,?,?,? FROM demo_state WHERE user_id=? AND revision=?").bind(ref,owner,id,b.name,c.ride,c.cents,method,c.state,now,now,mode,owner,state.revision),
  db.prepare("UPDATE demo_state SET payload=json_set(payload,?,?),revision=revision+1 WHERE user_id=? AND revision=?").bind(path+".liveId",ref,owner,state.revision)]);
  if(!lock[0].meta.changes)throw new Notice("Reserva alterada. Atualize o painel.");
  let attempted=false;
@@ -52,7 +52,7 @@ async function handle(req:Request){
  throw e;
  }
  }else{
- const row=await db.prepare("SELECT * FROM volt_charges WHERE id=? AND owner=?").bind(id,owner).first<Charge>();
+ const row=await db.prepare("SELECT * FROM volt_charges WHERE id=? AND owner=? AND mode=?").bind(id,owner,mode).first<Charge>();
  if(!row)throw new Notice("Cobrança não localizada.");
  c=row;
  if(!c.remote){
