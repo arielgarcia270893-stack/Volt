@@ -14,7 +14,7 @@ const markup = (driver:boolean,manager=true) => `<!doctype html>
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="icon" href="/icon-192.png">
 <title>Volt Executivo | ${driver?"Motorista":"Reservas"}</title>
-<link rel="stylesheet" href="/style.css?v=15">
+<link rel="stylesheet" href="/style.css?v=16">
 </head>
 <body data-mode="${driver?"driver":"passenger"}"${driver?' class="admin-mode"':''}>
 <header class="header">
@@ -28,7 +28,7 @@ ${driver?'<section id="alerts" class="panel"><strong>Avisos de novas reservas</s
 <main id="app" tabindex="-1"></main>
 ${driver?"":'<nav class="bottom-nav" aria-label="Navegação inferior"><button data-nav="reserve"><span aria-hidden="true">＋</span>Reservar</button><button data-nav="trips"><span aria-hidden="true">▤</span>Viagens</button><button data-nav="prefs"><span aria-hidden="true">◇</span>Preferências</button><button data-nav="profile"><span aria-hidden="true">◎</span>Perfil</button></nav>'}
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="/app.js?v=15" defer></script>
+<script src="/app.js?v=16" defer></script>
 </body>
 </html>`;
 
@@ -38,7 +38,7 @@ export async function renderVoltPage(request:Request,driver:boolean){
     const title=auth.status===503?"Acesso temporariamente indisponível":"Área privada";
     const message=auth.status===503?"A conexão segura do painel ainda não está disponível. Tente novamente mais tarde.":"Entre com a conta autorizada da Volt Executivo. Esta versão está restrita aos participantes autorizados.";
     const action=auth.status===401||auth.status===403?`<a class="btn gold" target="_top" href="${chatGPTSignInPath(driver?"/motorista":"/")}">Entrar na conta autorizada</a>`:'<a class="btn secondary" href="/">Tentar novamente</a>';
-    return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Volt Executivo</title><link rel="stylesheet" href="/style.css?v=15"><main><section class="panel empty"><h1>${title}</h1><p>${message}</p>${action}</section></main></html>`,{status:auth.status,headers:htmlHeaders});
+    return new Response(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Volt Executivo</title><link rel="stylesheet" href="/style.css?v=16"><main><section class="panel empty"><h1>${title}</h1><p>${message}</p>${action}</section></main></html>`,{status:auth.status,headers:htmlHeaders});
   }
   return new Response(markup(driver,auth.driver),{headers:htmlHeaders});
 }

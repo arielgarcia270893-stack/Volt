@@ -3,7 +3,7 @@ import {stripTypeScriptTypes} from 'node:module'
 const root=process.argv[2]||'../web'
 const read=p=>fs.readFileSync(root+'/'+p,'utf8')
 const markup=Function('return '+read('lib/volt-shell.ts').split('const markup = ')[1].split(';\n\nexport async')[0].replace('driver:boolean','driver'))()
-for(const file of ['icon-192.png','icon-512.png','style.css','favicon.svg'])fs.copyFileSync(root+'/public/'+file,'www/'+file)
+for(const file of ['icon-192.png','icon-512.png','style.css','favicon.svg','privacidade.html'])fs.copyFileSync(root+'/public/'+file,'www/'+file)
 for(const driver of [false,true]){
  const html=markup(driver).replace(/<section id="alerts".*?<\/script>/,'').replace(/<link rel="manifest".*?>/,'').replace('href="/motorista"','href="/driver.html"').replace('<main id="app"', '<div class="mobile-note">PILOTO LOCAL · Use somente dados fictícios</div><main id="app"')
  fs.writeFileSync('www/'+(driver?'driver':'index')+'.html',html)
