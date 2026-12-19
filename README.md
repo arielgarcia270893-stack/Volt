@@ -25,7 +25,7 @@ O serviço web depende da identidade autenticada da hospedagem e do banco D1. Ne
 
 Edite os arquivos compartilhados em `web/public`. Na pasta `mobile`, execute `npm ci`, `node prepare.mjs` e `npm run sync` para atualizar os projetos Android e iOS. O piloto local não envia notificações nem movimenta dinheiro.
 
-Veja [PILOTO.md](PILOTO.md) para os detalhes e o roteiro de validação antes do lançamento.
+Veja [PILOTO.md](PILOTO.md) para os detalhes e o roteiro de validação antes do lançamento, e [DECISOES.md](DECISOES.md) para as decisões pendentes.
 
 ## Configuração privada
 
@@ -37,7 +37,7 @@ O endereço `/api/asaas/webhook` recebe os avisos de cobrança do Asaas e atuali
 
 1. Gere um token aleatório com pelo menos 32 caracteres, por exemplo com `openssl rand -hex 32`, e salve-o como segredo `VOLT_ASAAS_WEBHOOK_TOKEN` na hospedagem.
 2. No Asaas, cadastre um webhook com a URL `https://<origem>/api/asaas/webhook`, o mesmo token como token de autenticação e os eventos de cobrança.
-3. Esse endereço precisa aceitar chamadas do Asaas sem login. Confira na hospedagem se a proteção de acesso do site privado libera esse caminho.
+3. Esse endereço precisa aceitar chamadas do Asaas sem login. No Sites da OpenAI, um site privado exige login de todo visitante, então o site precisa estar público. O controle de acesso da Volt continua barrando quem não está autorizado. Veja [DECISOES.md](DECISOES.md).
 
 O aviso serve só como gatilho: a cobrança é sempre consultada de novo no Asaas com a chave do motorista antes de qualquer mudança. Avisos repetidos ou de outras cobranças não alteram nada. Sem o token configurado, o endereço responde 503 e o painel continua funcionando como antes.
 
